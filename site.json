@@ -1,0 +1,8 @@
+{
+  "site": {"name": "w0ts", "prefix": "", "repo": "https://github.com/w0ts"},
+  "live": true,
+  "build": [
+    {"copy": ["index.html", "projects.json", ".nojekyll"],
+     "why": "the hub is legacy Pages (the branch's root, as it is); live: serve shows the repository's files straight"}
+  ]
+}

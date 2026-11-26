@@ -1,11 +1,11 @@
-# One site builder for the w0ts sites (design, stage 1)
+# One site builder for the w0ts sites
 
-Status: **design only, waiting for the User's approval.** No repository has been migrated and no builder code exists yet.
+Status: **built, 2026-11-26** (stage 1 design: commit fa1c938; the User approved it with the decisions in section 3).
 The User, 2026-11-26: "they all should have the same site builder really. no reason to make them different right?"
 
-The goal: one builder (`w0ts-site`) that every repo's Pages workflow runs, reading one manifest per repo
-(`site.toml`). The same tool serves every site locally under its Pages prefix (`w0ts-site serve`), for the User's
-browser tests on 127.0.0.1.
+One builder (`builder/w0ts_site.py` in this repo) that every repo's Pages workflow runs, reading one manifest per
+repo (`site.json`). The same tool serves every site locally under its Pages prefix (`make serve`), for the User's
+browser tests on 127.0.0.1. Sections 1 and 2 are the survey the design started from (before the migration).
 
 ## 1. What the sites do today
 
@@ -83,306 +83,124 @@ Truly per repo (these stay the repo's own code, run as steps of its manifest):
   and the manager page assembly (make_manager.py).
 - Multitone: DNX (node and tsc), and the components set that Wishes embeds.
 
-## 3. The proposal
+## 3. What was built (the User's decisions, 2026-11-26)
 
-### 3.1 Where it lives
+1. **Where:** "we already have a w0ts central repo. there." The builder is `builder/w0ts_site.py` in this hub repo
+   (w0ts/w0ts.github.io): one file, Python 3.9 or newer, stdlib only. Its one header template is `builder/header.html`;
+   its tests are `builder/test_w0ts_site.py` (`python3 -m unittest discover -s builder`). site-style stays the CSS repo
+   (common.css, switcher.js). The hub stays legacy Pages, so these files are public too (harmless: the repo is public).
+2. **The header:** the builder generates the w0ts header, the nav and the project switcher from the start, from the
+   one template, projects.json and each repo's manifest (its `nav`). No hand-copied headers any more.
+3. **Manifest:** `site.json` at each repo's root (JSON, so Python 3.9 works too).
+4. **Multitone:** `claude/manager` merged into Multitone's main, with a Pages workflow through the builder.
 
-**Recommended: the site-style repo (w0ts/site-style), as one stdlib file `builder/w0ts_site.py`.** site-style is
-already the "shared by every page" repo, and the builder's main shared job (header, switcher, style links) is its
-markup.
-
-- A local clone at ~/GitHub/site-style (none exists today) also gives `serve` a local copy of common.css and
-  switcher.js.
-- Caveat: site-style is deployed as legacy Pages from the branch root, so the builder file would also be public at
-  /site-style/builder/w0ts_site.py. That is harmless, because the repo is public. Later, site-style can deploy only
-  its css and js through the builder itself.
-
-Alternatives:
-- **The hub repo**: already cloned locally, but it mixes tooling with the root page, and it is also legacy Pages, so
-  everything in it is published (this file too, once pushed).
-- **A copy vendored into each repo**: no cross-repo checkout in CI, but N copies drift, which is exactly today's
-  problem.
-
-How each workflow gets it, pinned to a tag so a builder change never breaks a site's deploy unasked:
+Every Pages workflow checks this repo out at a pinned tag (`builder-v1`), so a builder change never breaks a site's
+deploy unasked:
 
 ```yaml
 - uses: actions/checkout@v5
-  with: { repository: w0ts/site-style, ref: builder-v1, path: .w0ts-site }
+  with: { repository: w0ts/w0ts.github.io, ref: builder-v1, path: .w0ts-site }
 - run: python3 .w0ts-site/builder/w0ts_site.py build . _site
 ```
 
-Locally it runs as `python3 ~/GitHub/site-style/builder/w0ts_site.py` (an alias `w0ts-site`), from the clone's HEAD.
+### 3.1 The commands
 
-It needs **Python 3.11 or newer** for `tomllib`. CI uses 3.12 and Homebrew's python3 is 3.15; macOS's
-/usr/bin/python3 (3.9) would not do. If 3.9 must work, the manifest becomes `site.json`, with the same keys.
-
-### 3.2 The CLI
+On this Mac, from this repo (thin calls to the builder, `Makefile`):
 
 ```
-w0ts-site build REPO OUT [--preview] [--with gh,network,long]
-w0ts-site serve [--only a,b] [--port 8090] [--rebuild [site...]] [--list] [--cache DIR]
-w0ts-site check REPO            # the manifest is valid, every source exists, the marks are filled exactly once
+make serve                              every local site on http://127.0.0.1:8090/<prefix>/
+make serve ONLY=multitone,dn2-wishes    only these
+make rebuild [ONLY=...]                 build again (all, or ONLY's), then serve
+make build REPO=../multitone OUT=DIR    one site's full build (PREVIEW=1 for a preview)
+make check                              every local site's site.json, sources and marks
+make list                               the sites serve finds, and the projects with no local site
 ```
 
-- `build` runs the manifest in order into OUT (emptied first).
-  - Steps may write only to `$OUT` and `$WORK` (a temporary folder the builder makes and removes), never to the repo.
-  - Every failure stops the build: nothing is half-laid-out, as every builder does today.
-- `--preview` skips each step that needs network, gh or a long build, unless `--with` names it, or the step gives a
-  `preview` command instead. Required inputs that a preview may lack (Wishes' `wishes/`) become optional.
-- `serve` builds each site with `--preview` into `~/.cache/w0ts-local/<prefix>` (only when it is missing, or when
-  `--rebuild` names it). It then serves all of them on one port, as described in 3.5.
+`SITES="dn2-wishes=PATH ..."` points a site at another checkout (a worktree). The builder itself:
 
-### 3.3 The manifest (`site.toml`, at each repo's root)
-
-```toml
-[site]
-name   = "Jank"               # the title bar's "w0ts / NAME"
-prefix = "jank"               # https://w0ts.github.io/<prefix>/ ("" = the root)
-index  = "about.html"         # optional: index.html is a copy of this page
-accent = "#9770c6"            # optional, for a generated header
-
-[[copy]]                      # files, globs or folders ("dir/") into OUT, as they are
-from = ["site/multitone.json", "site/multitone.css"]
-to   = ""                     # a folder in OUT ("" = its root)
-live = false                  # serve: true = served straight from the repo (edits show on reload; no build)
-
-[[page]]                      # one HTML page through the shared filters
-from     = "page/jank.html"
-to       = "device.html"
-include  = true               # <!--@include PATH--> and <!--@include PATH#NAME--> (NAME = a <!-- shared:NAME --> part)
-switcher = true               # add the switcher <script> before </head> if the page lacks it
-header   = false              # phase 2: fill <!--w0ts:header--> from [nav] (see 3.6)
-
-[[use]]                       # a group from another repo's manifest (a submodule), e.g. Multitone's components
-from  = "third_party/multitone"
-group = "components"
-to    = "mt/"
-
-[[step]]                      # the repo's own command; cwd = the repo; env OUT, WORK, PREVIEW (0/1), REPO
-run     = "python3 scripts/presets_zip.py $OUT/presets"
-needs   = []                  # any of: network, gh, node, toolchain, emcc, long
-preview = "skip"              # "run" (default when needs is empty), "skip", or another command
-
-[[check]]                     # a command that must pass before the build (CI and preview alike, unless needs say otherwise)
-run = "make -q page"
-why = "page/ is committed (the firmware embeds page/jank.html): it must be up to date"
+```
+w0ts_site.py build REPO OUT [--preview] [--with TAG,...] [--without TAG,...] [--replace]
+w0ts_site.py check [REPO ...]
+w0ts_site.py serve [--only P,...] [--port 8090] [--rebuild [P,...]] [--list] [--cache ~/.cache/w0ts-local] [--repo P=PATH]
 ```
 
-Groups: `[group.NAME]` holds its own `copy`, `page` and `step` lists. Another repo's manifest pulls it in with `[[use]]`.
+- `build` runs the manifest's `checks`, then its `build` actions in order, in a temporary folder beside OUT; then it
+  fills the marks, writes index.html and .nojekyll, and only then moves the result to OUT. Every failure stops it with
+  nothing laid out. A step may write only to `$OUT` and `$WORK`; the builder warns when the repository's `git status`
+  changed during the build.
+- `--preview` skips each step whose `needs` hold network, gh, toolchain, emcc or long (one line says so), unless
+  `--with` names them or the step gives a `preview` command; `"optional": "preview"` sources may be missing. Steps that
+  need node run when node is on the PATH; `--without node` skips them (Multitone's `--no-dnx`).
+- `serve` finds the sites (every `../*/site.json` beside the hub, `~/.config/w0ts-site/sites.json`
+  `{"prefix": "path"}`, `--repo`), builds each with `--preview` into the cache when missing or named by `--rebuild`,
+  and serves them all on 127.0.0.1 under their prefix: `Cache-Control: no-cache`, the MIME types of .js/.mjs
+  (text/javascript), .wasm, .json, .webmanifest and the rest. It refuses port 8766 (Optimist's `make web`) and any
+  port already answering. In HTML, JS, CSS, JSON and webmanifest, `https://w0ts.github.io/<prefix>/` becomes
+  `/<prefix>/` for every prefix it serves (the hub's files too); other prefixes keep their web URL. site-style is
+  served from `~/GitHub/site-style` when that clone exists (then the switcher's projects.json is local too), else from
+  the web. The hub is `live`: its files are served straight from this repo.
 
-### 3.4 The draft manifests (not written into the repos)
+### 3.2 site.json
 
-They reproduce today's outputs by running the same commands and copies. Where a step is a whole page generator
-(Optimist), it stays one step.
-
-**w0ts.github.io** (the hub stays legacy Pages; the manifest is only for `serve`):
-```toml
-[site]
-name = "w0ts"
-prefix = ""
-[[copy]]
-from = ["index.html", "projects.json", ".nojekyll"]
-live = true
+```json
+{
+  "site": {"name": "Multitone", "prefix": "multitone", "repo": "https://github.com/w0ts/multitone",
+           "index": "about.html", "nojekyll": true},
+  "nav": [{"href": "about.html", "label": "About"}, {"href": "webapp/manual/", "label": "Manual", "match": ["webapp/manual/*.html"]}],
+  "checks": [{"run": "...", "why": "...", "preview": "skip"}],
+  "build": [
+    {"copy": ["site/a.html", "site/b.css"], "to": ""},
+    {"copy": "site/manager/*.js", "to": "manager/"},
+    {"copy": "page/img/", "to": "img/"},
+    {"copy": "page/jank.html", "as": "device.html", "switcher": true},
+    {"copy": "wishes/", "to": "wishes/", "optional": "preview"},
+    {"run": "python3 scripts/x.py \"$OUT\"", "needs": ["gh", "network"], "preview": "skip | run | another command",
+     "requires": ["third_party/DNX/package.json"]},
+    {"use": "third_party/multitone", "group": "components", "to": "mt/"}
+  ],
+  "groups": {"components": ["...actions, run in the repo that holds them..."]},
+  "live": false
+}
 ```
 
-**claude-code-voice** (and **VCVRack-Holon.ist** the same, with prefix `VCVRack-Holon.ist`):
-```toml
-[site]
-name = "Claude Voice"
-prefix = "claude-code-voice"
-[[copy]]
-from = "site/"
-live = true
-```
+- `nav`: the site's tabs. `href` is a path from the site's root (`""` the root, `dir/` a folder, `#frag` kept); the
+  builder writes it relative to each page. A tab is current on the page its href names, or on the pages its `match`
+  globs name. `label` is HTML (Optimist's Editor tab carries its icon).
+- Steps run in their repo with `OUT` (the group's target), `SITE_OUT`, `WORK`, `REPO`, `PREVIEW` (0/1) and `W0TS_SITE`
+  (the builder's path) in the environment.
+- A repo's own generator stays a step (Optimist's make_site.py, Wishes' make_manager/make_controller/make_about,
+  Multitone's make_page.py, Jank's firmware).
 
-**multitone** (make_site.sh + make_components.sh + make_page.py):
-```toml
-[site]
-name = "Multitone"
-prefix = "multitone"
-index = "about.html"
-[[page]]
-from = "site/about.html"
-[[copy]]
-from = ["site/installer.html", "site/protocol.html", "site/multitone.json", "site/multitone.css"]
-[[page]]                      # make_page.py's marks become the builder's include (#NAME parts); see the Multitone migration
-from = "site/manager.html"
-include = true
-[[use]]
-from = "."
-group = "components"
-to = ""
+### 3.3 The header marks
 
-[group.components]            # what Wishes embeds too (docs/embedding.md)
-[[group.components.copy]]
-from = ["site/multitone-midi.js", "site/multitone-fw.js", "site/multitone-manager.js", "site/multitone-flash.js",
-        "site/multitone-install.js", "site/install-worker.js"]
-[[group.components.copy]]
-from = "site/manager/*.js"
-to = "manager/"
-[[group.components.step]]
-run = "bash scripts/build_dnx.sh $OUT/manager/dnx"
-needs = ["node"]              # npm ci the first time: network
-preview = "run"               # skipped with a note when node or the DNX submodule is missing (today's --no-dnx)
-```
+A page writes `<!--w0ts:header-->` where its header goes and `<!--w0ts:switcher-->` where the switcher's script goes
+(a page with a header and no switcher mark gets the script before `</head>`). The builder fills every `.html` in OUT
+that holds a mark, from `builder/header.html`: `w0ts / NAME` (or the mark's `title="..."`), the tabs, the GitHub link
+(`site.repo`, else projects.json, else github.com/w0ts/PREFIX); a site with no tabs gets the title bar's GitHub link
+(`nav.site.on-bar`). A page may give two slots: `<!--w0ts:header title="T"--><!--w0ts:title-after-->HTML
+<!--w0ts:nav-after-->HTML<!--/w0ts:header-->` (Optimist: its dinghy and the App Store badges). A doubled, unknown or
+unfilled mark stops the build. Jank's Device page keeps its own header (the firmware embeds the same file).
 
-**dn2-wishes** (make_site.sh):
-```toml
-[site]
-name = "Wishes"
-prefix = "dn2-wishes"
-index = "about.html"
-[[check]]
-run = "python3 scripts/web_bundle.py --check-site wishes"
-preview = "skip"              # CI only, as wishes-pages.yml does today
-[[copy]]
-from = ["tools/web/builder-worker.js", "tools/web/wishes-verdict.js", "tools/web/wishes.css", "tools/web/builder.html",
-        "tools/web/samples.html", "tools/web/help.html", "tools/web/presets.html", "tools/web/manifest.webmanifest",
-        "LICENSE", "THIRD-PARTY.md"]
-[[copy]]
-from = "tools/web/icons/wishes-*.png"
-to = "icons/"
-[[copy]]
-from = "docs/img/icons/*.png"
-to = "about-icons/"
-[[use]]
-from = "third_party/multitone"
-group = "components"
-to = "mt/"
-[[copy]]
-from = "third_party/multitone/site/multitone.json"
-to = "mt/"
-[[step]]
-run = "python3 scripts/make_manager.py $OUT/manager.html"
-[[step]]
-run = "python3 scripts/make_controller.py $OUT"
-[[step]]
-run = "python3 scripts/presets_zip.py $OUT/presets"
-[[step]]
-run = "python3 scripts/make_about.py tools/web/about.md $OUT/about.html about-icons/"
-[[copy]]
-from = "wishes/"
-to = "wishes/"
-required = "release"          # missing in a preview: the builder says "No release published yet"
-[[step]]                      # make_site.sh's last block, moved into a small script of its own
-run = "python3 scripts/site_localtest.py $OUT"   # refuses a --local-test bundle unless PREVIEW=1, then writes the marker
-```
+### 3.4 The repos (2026-11-26)
 
-**jank** (`make page` + site_tree.py):
-```toml
-[site]
-name = "Jank"
-prefix = "jank"
-[[check]]
-run = "make -q page"
-why = "page/ is committed (the firmware embeds page/jank.html); make page is the repo's own dev step"
-[[page]]
-from = "page/index.html"
-[[page]]
-from = "page/install.html"
-[[page]]
-from = "page/build.html"
-[[page]]
-from = "page/jank.html"
-to = "device.html"
-switcher = true
-[[copy]]
-from = ["page/img/", ".nojekyll"]   # (or [site] nojekyll = true)
-[[step]]
-run = "python3 -I scripts/site_tree.py --firmware-only $OUT"   # a new flag: only firmware/ and its index.json
-needs = ["gh", "network"]
-preview = "skip"
-```
+Each was proven by `diff -r` of its old builder's output against the builder's, on the same commit: only the header
+and nav markup differ, plus the new .nojekyll.
 
-**optimist** (pages.yml + make_site.py):
-```toml
-[site]
-name = "Optimist"
-prefix = "optimist"
-[[step]]                      # CI: the packages, sims and releases stay in pages.yml before the build (toolchain, emsdk, gh)
-run = "python3 web/make_site.py --flavours web/flavours.json \"$(tr -d '[:space:]' < VERSION)\" $OUT --releases releases"
-needs = ["toolchain", "emcc", "gh", "long"]
-preview = "python3 web/make_site.py --local \"$(tr -d '[:space:]' < VERSION)\" $OUT"
-[[copy]]
-from = ".nojekyll"            # today: `touch site/.nojekyll` in pages.yml
-```
-For Optimist, phase 1 gives one shared CLI, `serve`, and the shared workflow shape. Its page generation stays its
-own, because it is the site.
+| Repo | Where | Result of the diff |
+|---|---|---|
+| w0ts.github.io | main | `live`, no build (legacy Pages) |
+| multitone | main (claude/manager merged), pages.yml new | identical but .nojekyll (its pages carried the canonical header) |
+| claude-code-voice, VCVRack-Holon.ist | main, pages.yml through the builder | the header on one line instead of four, .nojekyll |
+| dn2-wishes | branch claude/site-json (its session merges) | identical but .nojekyll; the submodule moves to Multitone's main (site.json's group) |
+| jank | branch claude/site-json | 3 pages' header: no `.sep` separators, the GitHub link's title; device.html identical |
+| optimist | branch claude/site-json | 15 pages' header: the shared markup (no `.sep`, aria-label "Optimist pages"), links relative to each page; .nojekyll |
 
-**Differences in output against today's builders (phase 1).** The acceptance test of every migration is `diff -r` of
-today's output against `w0ts-site build`'s output, on the same commit.
-- Wishes and Multitone gain `.nojekyll` (harmless under a workflow deploy). No other file is meant to differ.
-- Jank: site_tree.py needs a `--firmware-only` flag, or its firmware part moves into a script of its own. The pages
-  part moves into the manifest.
-- Multitone: if make_page.py's `<!-- include:NAME -->` / `/* include:style */` marks move to the builder's
-  `<!--@include site/parts/wishes-samples.html#NAME-->`, manager.html must come out byte-identical (diff it). Wishes'
-  make_manager.py imports Multitone's make_page.py today, so it keeps working only while that file stays, or it moves
-  to the builder in the same change.
-- Wishes preview: the DNX tabs are missing when the submodule's DNX is empty (as today).
+Before a repo's first Pages run through a workflow, its Pages source must be "GitHub Actions" (Settings > Pages).
 
-### 3.5 `w0ts-site serve`
+## 4. Later
 
-- **Sites.** The sites are read from the hub's projects.json. The repo for each site defaults to `~/GitHub/<repo>`.
-  An untracked `~/.config/w0ts-site/sites.toml` overrides it; for example, multitone points to
-  `~/GitHub/multitone/worktrees/manager`, where the newest site is. A site without a local repo or without
-  `site.toml` is listed as "not local".
-- **Building.** Each site is built with `--preview` into `~/.cache/w0ts-local/<prefix>`. `live` copies are served
-  straight from the repo. Nothing is ever written into a repo.
-  - If a `[[use]]` submodule is empty (dn2-wishes today), `serve` stages a read-only tree in the cache: symlinks to
-    the repo, its `scripts/` copied (its Python resolves `__file__`), and the submodule exported from the local repo
-    at the pinned commit (`git archive`). This was tested on 2026-11-26 and built Wishes' preview.
-- **Serving.** One `ThreadingHTTPServer` on **127.0.0.1:8090**, each site under `/<prefix>/`.
-  - It refuses **8766** (Optimist's `make web`), and any port already answering on 127.0.0.1 or ::1.
-  - No TLS: localhost is a secure context, so Web MIDI and SysEx work.
-  - It sends `Cache-Control: no-cache`.
-  - MIME types: `.js`/`.mjs` text/javascript, `.wasm` application/wasm, `.json` application/json, `.webmanifest`
-    application/manifest+json, `.css`, `.svg`, `.syx`/`.fwsc` application/octet-stream.
-- **Rewriting.** In the HTML, JS, CSS, JSON and webmanifest it serves, `https://w0ts.github.io/<prefix>/` becomes
-  `/<prefix>/` for every prefix it serves; other prefixes keep their web URL.
-  - site-style keeps `https://w0ts.github.io/site-style/` unless ~/GitHub/site-style exists. Then it is served at
-    `/site-style/`, and switcher.js's own `https://w0ts.github.io/projects.json` and HOME are rewritten too, so the
-    project switcher stays local.
-  - Without the clone, the switcher's links go to the live sites.
-
-### 3.6 Phase 2 (optional, changes output): one generated header
-
-Each site's `[nav]` (the page list) fills `<!--w0ts:header-->`: titlebar, nav, `aria-current` and GitHub link. The
-style and switcher `<link>`/`<script>` would come from `<!--w0ts:head-->`. This removes the 12 hand-copied navs and
-their drift (Jank's `.sep` separators against the others). Its output differs on purpose, so each site's owner looks
-at it first.
-
-## 4. Migration (only after the User approves the design)
-
-Order: the builder first (in site-style, tag `builder-v1`), then the simple sites, then the four built ones, each
-proven by `diff -r` against its current builder on the same commit.
-
-1. **site-style** (this session, after approval): `builder/w0ts_site.py`, `build`, `check` and `serve`, plus tests;
-   tag `builder-v1`. The User clones it to ~/GitHub/site-style.
-2. **w0ts.github.io, claude-code-voice, VCVRack-Holon.ist** (this session): add `site.toml`. The two workflows change
-   their "upload site/" to `w0ts_site.py build . _site`. The hub stays legacy Pages.
-
-Briefs for the owning sessions (each: write `site.toml`, prove `diff -r` identical, switch the Pages workflow, keep
-the old builder until one deploy has passed, then remove it; never push without the User; one-line Bash):
-
-- **multitone** (whoever owns `worktrees/manager`): write `site.toml` with the `components` group. Either keep
-  make_page.py as a step, or move its marks to the builder's `#NAME` include, with a byte-identical manager.html.
-  Add a Pages workflow (there is none: `/multitone/` is not live yet). build_dnx.sh writes its temporary tsconfig into
-  the repo (git-ignored); move it to `$WORK`. Tell the Wishes session if make_page.py moves.
-- **dn2-wishes**: write `site.toml` (the draft above). Move make_site.sh's local-test block to
-  `scripts/site_localtest.py`. wishes-pages.yml runs `web_bundle.py --check-site wishes` as a `[[check]]`, then
-  `w0ts_site.py build`. Do it on main, then on the public line (origin/main, whose make_site.sh is older), per the
-  repo's rules. Consider `git submodule update --init --recursive third_party/multitone` locally, so `serve` needs no
-  staging.
-- **jank**: write `site.toml` (the draft above). Add `--firmware-only` to site_tree.py, or move its firmware part to
-  its own script. pages.yml keeps `GH_TOKEN` for that step. `make page` stays the dev step and becomes a `[[check]]`.
-- **optimist**: write `site.toml` (the draft above). pages.yml keeps its toolchain, sims and releases steps, then calls
-  `w0ts_site.py build` instead of `make_site.py` plus `touch .nojekyll`. `make web` stays as it is, on 8766, for its
-  sim workflow. `w0ts-site serve` shows Optimist under /optimist/ on 8090.
-
-## 5. Questions for the User
-
-1. Where the builder lives: site-style (recommended), the hub, or vendored copies.
-2. Phase 2's generated header: yes, later, or no.
-3. Manifest format: `site.toml` (Python 3.11 or newer) or `site.json` (3.9 too).
-4. Multitone: which branch or worktree is the site (today `claude/manager`), and should `/multitone/` get a Pages
-   workflow now.
+- site-style: a local clone at ~/GitHub/site-style makes `serve` fully local (common.css, switcher.js, projects.json).
+- Multitone is not in projects.json yet, so the project switcher does not list it; `serve` finds it by its site.json.
+- Optimist run alone (`make web`, `make site`) keeps its own header; under the builder (`W0TS_SITE`) it gives the mark.
+- The old builders (Wishes' and Multitone's make_site.sh, Jank's site_tree.py pages part) are thin or kept until one
+  deploy through the builder has passed; then they can go.
