@@ -3,7 +3,7 @@
 
   w0ts_site.py build REPO OUT [--preview] [--with TAG,...] [--without TAG,...] [--replace]
   w0ts_site.py check [REPO ...]          (no REPO: every site serve finds)
-  w0ts_site.py serve [--only P,...] [--port 8090] [--rebuild [P,...]] [--list] [--cache DIR] [--repo P=PATH ...]
+  w0ts_site.py serve [--only P,...] [--port 8090] [--list] [--cache DIR] [--repo P=PATH ...]
 
 build lays REPO's site out in OUT from REPO/site.json: its "build" actions in order (copy, run, use), then the w0ts
 header, nav and project switcher filled into every page that marks them (<!--w0ts:header-->, <!--w0ts:switcher-->,
@@ -12,7 +12,8 @@ moves the result to OUT only when everything passed; a step may write only to $O
 --preview skips the steps that need network, gh, toolchain, emcc or long (unless --with names them, or the step gives
 a "preview" command), and lets "optional": "preview" sources be missing. --without skips steps needing a tag.
 
-serve builds each site with --preview into the cache (when missing, or when --rebuild names it) and serves them all
+serve builds each site afresh with --preview from its local checkout, as it is on disk, at every start (a site whose
+build fails is not served: no older build is shown), and serves them all
 on 127.0.0.1 under their Pages prefix, with https://w0ts.github.io/<prefix>/ rewritten to /<prefix>/ for every
 prefix it serves. Sites: every ../*/site.json beside this hub, ~/.config/w0ts-site/sites.json ({"prefix": "path"})
 and --repo P=PATH. Port 8766 is Optimist's and is always refused.
@@ -581,7 +582,6 @@ def serve(args) -> int:
             say(f"--only: no local site {', '.join(sorted(unknown_))} (local: {', '.join(sorted(sites))})")
             return 2
         sites = {p: r for p, r in sites.items() if p in only}
-    rebuild = set(sites) if args.rebuild == "" else set(filter(None, (args.rebuild or "").split(",")))
     if args.list:
         return list_sites(sites, args.cache)
     why = port_free(args.port)
@@ -595,12 +595,11 @@ def serve(args) -> int:
             live[prefix] = live_files(repo, man)
             continue
         out = cache_dir(args.cache, prefix)
-        if prefix in rebuild or not out.is_dir():
-            try:
-                build(repo, out, preview=True, replace=True)
-            except SiteError as e:
-                say(f"{prefix or 'hub'}: NOT built: {e}")
-                continue
+        try:
+            build(repo, out, preview=True, replace=True)
+        except SiteError as e:
+            say(f"{prefix or 'hub'}: NOT built, not served: {e}")
+            continue
         roots[prefix] = out
     if SITE_STYLE.is_dir() and "site-style" not in sites:
         roots["site-style"] = SITE_STYLE
@@ -620,7 +619,7 @@ def serve(args) -> int:
 def list_sites(sites: dict, cache: Path) -> int:
     local = {f"https://w0ts.github.io/{p}/".replace("io//", "io/") for p in sites}
     for prefix, repo in sorted(sites.items()):
-        state = "live" if load_manifest(repo).get("live") else "built" if cache_dir(cache, prefix).is_dir() else "not built"
+        state = "live" if load_manifest(repo).get("live") else "local"
         print(f"{'/' + prefix + '/' if prefix else '/':28} {state:10} {repo}")
     for p in projects():
         if p["url"] not in local:
@@ -653,7 +652,6 @@ def main(argv: list) -> int:
     s = sub.add_parser("serve", help="serve every local site under its Pages prefix")
     s.add_argument("--only", default="")
     s.add_argument("--port", type=int, default=8090)
-    s.add_argument("--rebuild", nargs="?", const="", default=None, help="rebuild these prefixes (none named: all)")
     s.add_argument("--list", action="store_true")
     s.add_argument("--cache", type=Path, default=DEFAULT_CACHE)
     s.add_argument("--repo", action="append", default=[], metavar="PREFIX=PATH", help="a site's repository (a worktree)")

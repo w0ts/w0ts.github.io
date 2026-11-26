@@ -111,9 +111,8 @@ fetch and no ref. A builder change reaches the sites' next deploys once it is on
 On this Mac, from this repo (thin calls to the builder, `Makefile`):
 
 ```
-make serve                              every local site on http://127.0.0.1:8090/<prefix>/
+make serve                              every local site on http://127.0.0.1:8090/<prefix>/, built afresh at every start
 make serve ONLY=multitone,dn2-wishes    only these
-make rebuild [ONLY=...]                 build again (all, or ONLY's), then serve
 make build REPO=../multitone OUT=DIR    one site's full build (PREVIEW=1 for a preview)
 make check                              every local site's site.json, sources and marks
 make list                               the sites serve finds, and the projects with no local site
@@ -124,7 +123,7 @@ make list                               the sites serve finds, and the projects 
 ```
 w0ts_site.py build REPO OUT [--preview] [--with TAG,...] [--without TAG,...] [--replace]
 w0ts_site.py check [REPO ...]
-w0ts_site.py serve [--only P,...] [--port 8090] [--rebuild [P,...]] [--list] [--cache ~/.cache/w0ts-local] [--repo P=PATH]
+w0ts_site.py serve [--only P,...] [--port 8090] [--list] [--cache ~/.cache/w0ts-local] [--repo P=PATH]
 ```
 
 - `build` runs the manifest's `checks`, then its `build` actions in order, in a temporary folder beside OUT; then it
@@ -135,8 +134,9 @@ w0ts_site.py serve [--only P,...] [--port 8090] [--rebuild [P,...]] [--list] [--
   `--with` names them or the step gives a `preview` command; `"optional": "preview"` sources may be missing. Steps that
   need node run when node is on the PATH; `--without node` skips them (Multitone's `--no-dnx`).
 - `serve` finds the sites (every `../*/site.json` beside the hub, `~/.config/w0ts-site/sites.json`
-  `{"prefix": "path"}`, `--repo`), builds each with `--preview` into the cache when missing or named by `--rebuild`,
-  and serves them all on 127.0.0.1 under their prefix: `Cache-Control: no-cache`, the MIME types of .js/.mjs
+  `{"prefix": "path"}`, `--repo`), builds each afresh with `--preview` from its local checkout as it is on disk, at every start (the User, 2026-11-26:
+  "why would cache stuff that is local?"; after an edit, Ctrl-C and `make serve` again; a site whose build fails is not
+  served, never an older build), and serves them all on 127.0.0.1 under their prefix: `Cache-Control: no-cache`, the MIME types of .js/.mjs
   (text/javascript), .wasm, .json, .webmanifest and the rest. It refuses port 8766 (Optimist's `make web`) and any
   port already answering. In HTML, JS, CSS, JSON and webmanifest, `https://w0ts.github.io/<prefix>/` becomes
   `/<prefix>/` for every prefix it serves (the hub's files too); other prefixes keep their web URL. site-style is
