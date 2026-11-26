@@ -264,7 +264,8 @@ class Build:
             cmd = act["preview"]
         out.mkdir(parents=True, exist_ok=True)
         env = dict(os.environ, OUT=str(out), SITE_OUT=str(site_out), WORK=str(work), REPO=str(repo),
-                   PREVIEW="1" if self.preview else "0", W0TS_SITE=str(Path(__file__).resolve()))
+                   PREVIEW="1" if self.preview else "0", W0TS_SITE=str(Path(__file__).resolve()),
+                   PYTHONDONTWRITEBYTECODE="1")   # (no .pyc left in the repo by its own build steps)
         say(f"run ({repo.name}): {cmd}")
         r = subprocess.run(["bash", "-c", cmd], cwd=repo, env=env, check=False)
         if r.returncode != 0:
