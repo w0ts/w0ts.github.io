@@ -35,6 +35,13 @@
     "repo": "https://github.com/w0ts/Launchpad_Pro95"
   },
   {
+    "name": "Multitone",
+    "url": "https://w0ts.github.io/multitone/",
+    "tagline": "Several firmwares on one Digitone II",
+    "accent": "#67d0ca",
+    "repo": "https://github.com/w0ts/multitone"
+  },
+  {
     "name": "Optimist",
     "url": "https://w0ts.github.io/optimist/",
     "tagline": "M-Vave FM1 custom firmware",
