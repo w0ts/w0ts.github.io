@@ -94,14 +94,17 @@ Truly per repo (these stay the repo's own code, run as steps of its manifest):
 3. **Manifest:** `site.json` at each repo's root (JSON, so Python 3.9 works too).
 4. **Multitone:** `claude/manager` merged into Multitone's main, with a Pages workflow through the builder.
 
-Every Pages workflow checks this repo out at a pinned tag (`builder-v1`), so a builder change never breaks a site's
-deploy unasked:
+Every Pages workflow checks this repo out at `main` (the User, 2026-11-26: "we take it from main ... keep something
+simple"):
 
 ```yaml
 - uses: actions/checkout@v5
-  with: { repository: w0ts/w0ts.github.io, ref: builder-v1, path: .w0ts-site }
+  with: { repository: w0ts/w0ts.github.io, ref: main, path: .w0ts-site }
 - run: python3 .w0ts-site/builder/w0ts_site.py build . _site
 ```
+
+On this Mac the builder is this checkout as it is on disk: `make` runs `builder/w0ts_site.py` from here, with no
+fetch and no ref. A builder change reaches the sites' next deploys once it is on GitHub's main.
 
 ### 3.1 The commands
 
