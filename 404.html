@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Not found</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  var p = location.pathname;
+  if (p === "/optimist" || p.indexOf("/optimist/") === 0) {
+    location.replace("/Optimist" + p.slice("/optimist".length) + location.search + location.hash);
+  }
+})();
+</script></head><body><p>Not found. <a href="/">w0ts.github.io</a></p></body></html>
