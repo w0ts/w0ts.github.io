@@ -7,6 +7,13 @@
     "repo": "https://github.com/w0ts/claude-code-voice"
   },
   {
+    "name": "Fades",
+    "url": "https://w0ts.github.io/Fades/",
+    "tagline": "Free DJ app with live stems",
+    "accent": "#2b8cf5",
+    "repo": "https://github.com/w0ts/Fades"
+  },
+  {
     "name": "Grids for Max for Live",
     "url": "https://w0ts.github.io/Grids-for-Max-for-Live/",
     "tagline": "Mutable Instruments Grids in Ableton Live",
@@ -47,13 +54,6 @@
     "tagline": "M-Vave FM1 custom firmware",
     "accent": "#da92cc",
     "repo": "https://github.com/w0ts/optimist"
-  },
-  {
-    "name": "Track Kommander",
-    "url": "https://w0ts.github.io/Track-Kommander/",
-    "tagline": "Better matching for Traktor 4",
-    "accent": "#2b8cf5",
-    "repo": "https://github.com/w0ts/Track-Kommander"
   },
   {
     "name": "VCVRack Holon.ist",
