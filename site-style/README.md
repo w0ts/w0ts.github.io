@@ -13,3 +13,7 @@ add a project there and on its index.html). Every page of every site loads it wi
 ```html
 <script src="https://w0ts.github.io/site-style/switcher.js" defer></script>
 ```
+
+It also counts visits: on the live host w0ts.github.io (never a local preview), every page but a `privacy.html` loads
+Cloudflare Web Analytics (no cookies; the numbers: dash.cloudflare.com → Analytics & Logs → Web Analytics). A page
+without the switcher is not counted.

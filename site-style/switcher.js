@@ -11,6 +11,19 @@
   var LIST = (script && script.getAttribute("data-projects")) || "https://w0ts.github.io/projects.json";
   var HOME = "https://w0ts.github.io/";
 
+  // Visit counts (the User, 2026-12-04): Cloudflare Web Analytics (no cookies), one token for the host w0ts.github.io.
+  // Only on the live site, never in a local preview, and never on a privacy policy page (Optimist's app policy says
+  // "no analytics"). Every page with the switcher is counted; a page without it is not.
+  var CF_TOKEN = "c8b18f097d414ddba40b838c39d0501f";
+  if (location.hostname === "w0ts.github.io" && !/\/privacy\.html$/.test(location.pathname)
+      && !document.querySelector("script[data-cf-beacon]")) {
+    var cf = document.createElement("script");
+    cf.defer = true;
+    cf.src = "https://static.cloudflareinsights.com/beacon.min.js";
+    cf.setAttribute("data-cf-beacon", JSON.stringify({ token: CF_TOKEN }));
+    document.head.appendChild(cf);
+  }
+
   var CSS = [
     ".w0ts-sw { position: relative; display: inline-block; vertical-align: middle; margin-left: 6px; }",
     ".w0ts-sw > button { font: inherit; font-size: 0.6em; line-height: 1; color: inherit; background: transparent; border: 0;",
