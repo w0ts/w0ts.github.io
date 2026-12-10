@@ -1,5 +1,12 @@
 [
   {
+    "name": "Caps Canaveral",
+    "url": "https://w0ts.github.io/caps-canaveral/",
+    "tagline": "Press Caps Lock, type, launch",
+    "accent": "#ff6a3d",
+    "repo": "https://github.com/w0ts/caps-canaveral"
+  },
+  {
     "name": "Claude Voice",
     "url": "https://w0ts.github.io/claude-code-voice/",
     "tagline": "Claude Code speaks when it needs you",
