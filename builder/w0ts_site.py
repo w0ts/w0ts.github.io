@@ -21,6 +21,7 @@ and --repo P=PATH. Port 8766 is Optimist's and is always refused.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import fnmatch
 import functools
 import http.server
@@ -33,6 +34,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.parse
 from pathlib import Path
 
@@ -45,6 +47,8 @@ RESERVED_PORTS = {8766: "Optimist's make web"}
 CONFIG = Path.home() / ".config" / "w0ts-site" / "sites.json"
 DEFAULT_CACHE = Path.home() / ".cache" / "w0ts-local"
 SITE_STYLE = HUB.parent / "site-style"
+BUILD_WORKERS = 6       # sites serve builds at once (each a process)
+PROGRESS_SECONDS = 10   # while sites build, a line this often for each one still building
 
 KEYS = {"site": {"site", "nav", "checks", "build", "groups", "live"},
         "site.site": {"name", "prefix", "repo", "index", "nojekyll"},
@@ -362,7 +366,12 @@ def build(repo: Path, out: Path, preview=False, with_=(), without=(), replace=Fa
         scratch.mkdir()
         for act in man.get("checks", []):
             say(f"check: {act.get('why', act.get('run', ''))}")
-            b.run(act, repo, stage, stage, scratch)
+            try:
+                b.run(act, repo, stage, stage, scratch)
+            except SiteError as e:
+                if not preview:
+                    raise
+                say(f"WARNING: a check failed, the preview goes on: {e}")
         b.actions(man.get("build", []), repo, stage, stage, scratch, man)
         filled = finish(stage, man)
         if out.exists():
@@ -470,9 +479,10 @@ def live_files(repo: Path, man: dict) -> dict:
 
 
 class Served:
-    def __init__(self, sites: dict, roots: dict, live: dict):
+    def __init__(self, sites: dict, roots: dict, live: dict, failed: dict | None = None):
         self.sites, self.roots, self.live = sites, roots, live   # prefix -> repo, prefix -> served dir, prefix -> files
-        self.prefixes = set(roots) | set(live)
+        self.failed = failed or {}                               # prefix -> why its build failed (its links stay local)
+        self.prefixes = set(roots) | set(live) | set(self.failed)
 
 
 def rewrite(text: str, served: set, hub_files: set) -> str:
@@ -511,6 +521,8 @@ def make_handler(srv: Served):
                 prefix, rest = "", path.lstrip("/")
             if prefix not in srv.prefixes:
                 return None, None
+            if prefix in srv.failed:
+                return "failed", prefix
             if rest is None:
                 return "redirect", f"/{prefix}/"
             if prefix in srv.live:
@@ -533,11 +545,14 @@ def make_handler(srv: Served):
 
         def send(self, head: bool):
             path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
-            f, redirect = self.locate(path)
+            f, redirect = self.locate(path)   # (for "failed": the prefix)
             if f == "redirect":
                 self.send_response(301)
                 self.send_header("Location", redirect)
                 self.end_headers()
+                return
+            if f == "failed":
+                self.send_error(503, f"{redirect}: the local build failed", srv.failed[redirect])
                 return
             if f is None:
                 self.send_error(404, "not on any local site")
@@ -572,6 +587,59 @@ def port_free(port: int) -> str | None:
     return None
 
 
+def build_one(prefix: str, repo: Path, cache: Path) -> tuple:
+    """one site's preview build in its own process, its output in <cache>/<prefix>.log: (ok, seconds, log)"""
+    out, log = cache_dir(cache, prefix), cache / f"{prefix or '_hub'}.log"
+    cache.mkdir(parents=True, exist_ok=True)
+    t0 = time.monotonic()
+    with open(log, "w", encoding="utf-8") as f:
+        rc = subprocess.call([sys.executable, str(Path(__file__).resolve()), "build", str(repo), str(out),
+                              "--preview", "--replace"], stdout=f, stderr=subprocess.STDOUT)
+    return rc == 0, time.monotonic() - t0, log
+
+
+def last_line(log: Path) -> str:
+    try:
+        lines = [ln for ln in log.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+    except OSError:
+        return ""
+    return lines[-1][:120] if lines else ""
+
+
+def finished_with_progress(jobs: dict, cache: Path, t0: float):
+    """the jobs as they finish; every PROGRESS_SECONDS, one line per site still building with its log's last line"""
+    pending = set(jobs)
+    while pending:
+        done, pending = concurrent.futures.wait(pending, timeout=PROGRESS_SECONDS,
+                                                return_when=concurrent.futures.FIRST_COMPLETED)
+        yield from done
+        if not done:
+            for job in sorted(pending, key=lambda j: jobs[j]):
+                p = jobs[job]
+                log = cache / f"{p or '_hub'}.log"
+                say(f"  still building {p} ({time.monotonic() - t0:.0f} s): {last_line(log)}")
+
+
+def build_all(sites: dict, cache: Path) -> tuple:
+    """every site built afresh, side by side (BUILD_WORKERS at once): ({prefix: served folder}, {prefix: why it failed})"""
+    roots, failed = {}, {}
+    say(f"building {len(sites)} sites from the local checkouts...")
+    t0 = time.monotonic()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=BUILD_WORKERS) as pool:
+        jobs = {pool.submit(build_one, p, r, cache): p for p, r in sites.items()}
+        for job in finished_with_progress(jobs, cache, t0):
+            prefix = jobs[job]
+            ok, secs, log = job.result()
+            if ok:
+                roots[prefix] = cache_dir(cache, prefix)
+                say(f"built {prefix} ({secs:.1f} s)")
+                continue
+            last = [ln for ln in log.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()][-1:]
+            failed[prefix] = f"{last[0] if last else 'no output'} (all of it: {log})"
+            say(f"{prefix}: NOT built: {failed[prefix]}")
+    return roots, failed
+
+
 def serve(args) -> int:
     overrides = dict(r.split("=", 1) for r in args.repo)
     sites = find_sites(args.root, overrides)
@@ -588,22 +656,15 @@ def serve(args) -> int:
     if why:
         say(f"{why}: pick another with --port")
         return 2
-    roots, live = {}, {}
+    live = {}
     for prefix, repo in sites.items():
         man = load_manifest(repo)
         if man.get("live"):
             live[prefix] = live_files(repo, man)
-            continue
-        out = cache_dir(args.cache, prefix)
-        try:
-            build(repo, out, preview=True, replace=True)
-        except SiteError as e:
-            say(f"{prefix or 'hub'}: NOT built, not served: {e}")
-            continue
-        roots[prefix] = out
+    roots, failed = build_all({p: r for p, r in sites.items() if p not in live}, args.cache)
     if SITE_STYLE.is_dir() and "site-style" not in sites:
         roots["site-style"] = SITE_STYLE
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(Served(sites, roots, live)))
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(Served(sites, roots, live, failed)))
     for prefix in sorted(set(roots) | set(live)):
         print(f"  http://127.0.0.1:{args.port}/{prefix + '/' if prefix else ''}", flush=True)
     say(f"serving on http://127.0.0.1:{args.port}/ (Ctrl-C stops)")
@@ -681,4 +742,8 @@ def main(argv: list) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        say("stopped (Ctrl-C)")
+        sys.exit(130)

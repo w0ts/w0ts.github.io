@@ -103,6 +103,13 @@ class Build(unittest.TestCase):
             ws.build(self.repo, self.tmp / "out2")
         self.assertTrue(ws.check(self.repo))
 
+    def test_a_failed_check_stops_a_full_build_but_not_a_preview(self) -> None:
+        self.manifest([{"copy": "site/about.html"}], checks=[{"run": "exit 1", "why": "the built page is its source's"}])
+        with self.assertRaises(ws.SiteError):
+            ws.build(self.repo, self.tmp / "out")
+        ws.build(self.repo, self.tmp / "prev", preview=True)
+        self.assertTrue((self.tmp / "prev" / "about.html").is_file())
+
     def test_a_non_empty_out_needs_replace(self) -> None:
         self.manifest([{"copy": "site/about.html"}])
         out = self.tmp / "out"
@@ -129,6 +136,23 @@ class Serve(unittest.TestCase):
         for ext, t in ((".js", "text/javascript"), (".mjs", "text/javascript"), (".wasm", "application/wasm"),
                        (".json", "application/json"), (".webmanifest", "application/manifest+json")):
             self.assertTrue(ws.TYPES[ext].startswith(t), ext)
+
+    def test_every_site_is_built_afresh_and_a_failed_one_is_not_served(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        for name, build in (("good", [{"copy": "a.html"}]), ("bad", [{"run": "echo broken >&2; exit 4"}])):
+            (tmp / name).mkdir()
+            (tmp / name / "a.html").write_text("new")
+            (tmp / name / "site.json").write_text(json.dumps({"site": {"name": name, "prefix": name}, "build": build}))
+        cache = tmp / "cache"
+        (cache / "good").mkdir(parents=True)
+        (cache / "good" / "a.html").write_text("old")            # an earlier build: replaced
+        (cache / "bad").mkdir()                                  # an earlier build of a site that now fails: not served
+        roots, failed = ws.build_all({"good": tmp / "good", "bad": tmp / "bad"}, cache)
+        self.assertEqual(roots, {"good": cache / "good"})
+        self.assertEqual(set(failed), {"bad"})
+        self.assertIn("bad", ws.Served({}, roots, {}, failed).prefixes)   # its links stay local: they show why
+        self.assertEqual((cache / "good" / "a.html").read_text(), "new")
+        self.assertIn("broken", (cache / "bad.log").read_text())
 
 
 if __name__ == "__main__":
