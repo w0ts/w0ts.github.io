@@ -14,6 +14,10 @@ add a project there and on its index.html). Every page of every site loads it wi
 <script src="https://w0ts.github.io/site-style/switcher.js" defer></script>
 ```
 
-It also counts visits: on the live host w0ts.github.io (never a local preview), every page but a `privacy.html` loads
-Cloudflare Web Analytics (no cookies; the numbers: dash.cloudflare.com → Analytics & Logs → Web Analytics). A page
+It also counts visits, without cookies: on the live host w0ts.github.io (never a local preview), every page but a
+`privacy.html` loads Umami Cloud (the numbers: cloud.umami.is → Websites → w0ts; one project = a filter on its path) and,
+while the two are compared, Cloudflare Web Analytics (dash.cloudflare.com → Analytics & Logs → Web Analytics). A page
 without the switcher is not counted.
+
+Umami also gets two click events, each with the link's address: `download` (a link to a file) and `releases page` (a
+link to a GitHub releases page). Files a page makes itself (a built kit or patch) are never reported.

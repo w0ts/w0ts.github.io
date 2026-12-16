@@ -11,17 +11,47 @@
   var LIST = (script && script.getAttribute("data-projects")) || "https://w0ts.github.io/projects.json";
   var HOME = "https://w0ts.github.io/";
 
-  // Visit counts (the User, 2026-12-04): Cloudflare Web Analytics (no cookies), one token for the host w0ts.github.io.
-  // Only on the live site, never in a local preview, and never on a privacy policy page (Optimist's app policy says
-  // "no analytics"). Every page with the switcher is counted; a page without it is not.
+  // Visit counts, no cookies: Umami Cloud (the User, 2026-12-16), next to Cloudflare Web Analytics (2026-12-04) while the
+  // two are compared. One id each for the host w0ts.github.io. Only on the live site, never in a local preview or an app,
+  // and never on a privacy policy page (Optimist's app policy says "no analytics"). Every page with the switcher is
+  // counted; a page without it is not.
   var CF_TOKEN = "c8b18f097d414ddba40b838c39d0501f";
-  if (location.hostname === "w0ts.github.io" && !/\/privacy\.html$/.test(location.pathname)
-      && !document.querySelector("script[data-cf-beacon]")) {
-    var cf = document.createElement("script");
-    cf.defer = true;
-    cf.src = "https://static.cloudflareinsights.com/beacon.min.js";
-    cf.setAttribute("data-cf-beacon", JSON.stringify({ token: CF_TOKEN }));
-    document.head.appendChild(cf);
+  var UMAMI_ID = "c39695a0-e5bd-44a2-b389-7f700d580a6d";
+
+  function addScript(src, attrs) {
+    var s = document.createElement("script");
+    s.defer = true;
+    s.src = src;
+    Object.keys(attrs).forEach(function (k) { s.setAttribute(k, attrs[k]); });
+    document.head.appendChild(s);
+  }
+
+  /* what a click on this link is called in Umami, or null: "download" for a file, "releases page" for a GitHub releases
+     page. A file the page made itself (blob:) is never reported: its name can hold the visitor's own words. */
+  function downloadEvent(a) {
+    if (!/^https?:$/.test(a.protocol)) { return null; }
+    if (/\.(amxd|apk|bin|dmg|exe|fwsc|pkg|syx|uf2|vcvplugin|zip)$/i.test(a.pathname)) { return "download"; }
+    if (a.hostname === "github.com" && /^\/[^/]+\/[^/]+\/releases(\/|$)/.test(a.pathname)) { return "releases page"; }
+    return null;
+  }
+
+  function countDownload(e) {
+    if (e.button > 1 || !window.umami || !e.target.closest) { return; }    /* (a right click downloads nothing) */
+    var a = e.target.closest("a[href]");
+    var name = a && downloadEvent(a);
+    if (name) { window.umami.track(name, { link: a.hostname + a.pathname }); }
+  }
+
+  if (location.hostname === "w0ts.github.io" && !/\/privacy\.html$/.test(location.pathname)) {
+    if (!document.querySelector("script[data-cf-beacon]")) {
+      addScript("https://static.cloudflareinsights.com/beacon.min.js", { "data-cf-beacon": JSON.stringify({ token: CF_TOKEN }) });
+    }
+    if (!document.querySelector("script[data-website-id]")) {
+      /* (the part after # is a page's open tab, not another page) */
+      addScript("https://cloud.umami.is/script.js", { "data-website-id": UMAMI_ID, "data-exclude-hash": "true" });
+      document.addEventListener("click", countDownload, true);
+      document.addEventListener("auxclick", countDownload, true);
+    }
   }
 
   var CSS = [
