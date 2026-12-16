@@ -10,12 +10,13 @@
 <style>
 /* the root page: no accent of its own; each project card carries its site's accent (data-accent re-resolves --accent-text) */
 :root { --accent: #67d0ca; --accent-text-l: #247570; --accent-text-d: #67d0ca; }
-header.site .titlebar > h1 { background: #a3a29b; } header.site .titlebar::after { background: linear-gradient(90deg, #a3a29b, transparent); }
-/* the root page's own bar: "w0ts" centred on solid grey that fades out to both ends (the text stays on solid colour in
-   light and dark); the project bars below keep the usual name block + fade */
-header.site .titlebar { background: linear-gradient(90deg, transparent, #a3a29b 35%, #a3a29b 65%, transparent); }
+/* the root page's own bar: grey, solid from the left and fading out to the right as the project bars do; "w0ts" is centred
+   on the solid part (on the left on narrow screens: the search box and the GitHub icon need the faded end) */
+header.site .titlebar { --solid: 58%; background: linear-gradient(90deg, #a3a29b var(--solid), transparent); border-radius: var(--r) 0 0 var(--r); }
 header.site .titlebar > h1 { flex: 1 1 auto; max-width: none; background: none; text-align: center; padding-left: 52px; padding-right: 52px; }
 header.site .titlebar::after { display: none; }
+@media (max-width: 720px) { header.site .titlebar { --solid: 34%; } header.site .titlebar > h1 { text-align: left; padding-left: 16px; } }
+@media (max-width: 480px) { header.site .titlebar > h1 { padding-left: 12px; } }
 /* projects.json (the switcher's list, site-style/switcher.js) holds the same projects: add a project to both.
    the project list: one bar a line, A to Z by the name shown, each the usual title bar (solid accent block with the name, then the fade) in its project's accent; the whole bar is the link */
 .cards { display: flex; flex-direction: column; margin-bottom: var(--sp-3); }
@@ -44,13 +45,25 @@ header.site .titlebar::after { display: none; }
 .proj::after { min-width: 44px; }
 .proj > .gh { position: absolute; top: 0; right: 10px; bottom: 0; z-index: 1; display: flex; align-items: center; color: var(--ink); }
 .proj > .gh:hover { opacity: .65; }
+/* the search box (its script is at the end of the page): discreet, a faint outline on the faded right end of the top bar, in
+   the bar's grid cell, just left of the GitHub icon (10 px from the edge, 20 px wide); narrow, so its text stays off the solid grey */
+header.site:has(> #search) { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+header.site > .titlebar, header.site > #search { grid-area: 1 / 1; }
+#search { justify-self: end; margin-right: 42px; width: min(160px, max(88px, 20%)); min-height: 30px; padding: 3px 8px; font-size: 14px;
+  background: transparent; border-color: color-mix(in srgb, var(--ink) 18%, transparent); }
+#search:hover, #search:focus { outline: none; border-color: color-mix(in srgb, var(--ink) 50%, transparent); }
+@media (pointer: coarse) { #search { min-height: 36px; font-size: 16px; } }   /* (under 16px iOS zooms the page in) */
+/* the project the keyboard is on gets the ring around its whole bar */
+.no-results { margin: var(--sp-5) 0; text-align: center; color: var(--dim); }
+.proj:has(> h2 a:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; border-radius: var(--r); }
+.proj > h2 a:focus-visible { outline: none; }
 </style>
 <script src="https://w0ts.github.io/site-style/switcher.js" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="gh" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></symbol></svg>
 <main>
-  <header class="site"><div class="titlebar"><h1>w0ts</h1></div><nav class="site on-bar" aria-label="Links"><a href="https://github.com/w0ts" aria-label="w0ts on GitHub" title="w0ts on GitHub"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><use href="#gh"/></svg></a></nav></header>
+  <header class="site"><div class="titlebar"><h1>w0ts</h1></div><input id="search" type="search" aria-label="Filter projects" title="Type anywhere to filter" autocomplete="off" spellcheck="false"><nav class="site on-bar" aria-label="Links"><a href="https://github.com/w0ts" aria-label="w0ts on GitHub" title="w0ts on GitHub"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><use href="#gh"/></svg></a></nav></header>
 
   <div class="cards">
     <div class="titlebar proj" data-accent style="--accent: #ff6a3d; --accent-text-l: #c2410c; --accent-text-d: #ff6a3d">
@@ -97,8 +110,72 @@ header.site .titlebar::after { display: none; }
       <h2><a href="https://w0ts.github.io/dn2-wishes/">Wishes</a></h2><span class="tagline">Digitone 2 custom firmware</span><a class="gh" href="https://github.com/w0ts/dn2-wishes" aria-label="DN2 Wishes on GitHub" title="DN2 Wishes on GitHub"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><use href="#gh"/></svg></a>
     </div>
   </div>
-
-
+  <p class="no-results" role="status" hidden>No project matches your search.</p>
 </main>
+<script>
+/* the project search: typing anywhere filters the list by name, tagline and address (every word must be there).
+   Enter opens the first match, or the project the keyboard is on; Shift+Enter (or Space on a project) opens it in a new
+   tab; Esc clears; the arrows move through the list, Down goes from the box into it. Cmd/Ctrl/Alt shortcuts and the
+   project switcher's own field (site-style/switcher.js) are left alone. */
+(function () {
+  "use strict";
+  var search = document.getElementById("search");
+  var none = document.querySelector(".no-results");
+  var projects = Array.from(document.querySelectorAll(".proj"), function (el) {
+    var link = el.querySelector("h2 a");
+    var text = [link.textContent, el.querySelector(".tagline").textContent, new URL(link.href).pathname].join(" ");
+    return { el: el, link: link, text: text.replace(/\s+/g, " ").toLowerCase() };
+  });
+
+  function filter() {
+    var words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    projects.forEach(function (p) {
+      p.el.hidden = !words.every(function (w) { return p.text.includes(w); });
+    });
+    none.hidden = shown().length > 0;
+  }
+
+  function shown() {
+    return projects.filter(function (p) { return !p.el.hidden; }).map(function (p) { return p.link; });
+  }
+
+  function go(link, newTab) {
+    if (newTab) { window.open(link.href, "_blank", "noopener"); } else { location.href = link.href; }
+  }
+
+  function move(step, from) {
+    var links = shown();
+    var at = links.indexOf(from);
+    var next = at < 0 ? links[0] : links[at + step];
+    if (next) { next.focus(); }
+  }
+
+  document.addEventListener("keydown", function (e) {
+    var inBox = e.target === search;
+    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) { return; }
+    if (e.target.closest && e.target.closest(".w0ts-sw")) { return; }
+
+    if (e.key === "Escape") {
+      search.value = "";
+      filter();
+      search.blur();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (inBox && e.key === "ArrowUp") { return; }
+      e.preventDefault();
+      move(e.key === "ArrowDown" ? 1 : -1, e.target);
+    } else if (inBox) {
+      var first = shown()[0];
+      if (e.key === "Enter" && first) { e.preventDefault(); go(first, e.shiftKey); }
+    } else if (e.target.matches(".proj > h2 a") && (e.key === " " || (e.key === "Enter" && e.shiftKey))) {
+      e.preventDefault();
+      go(e.target, true);
+    } else if (e.key === "Backspace" || (e.key.length === 1 && e.key !== " ")) {
+      search.focus();   /* focused during keydown: the browser puts the key in the box */
+    }
+  });
+  search.addEventListener("input", filter);
+  filter();   /* the browser may bring back the typed text when the visitor comes Back */
+}());
+</script>
 </body>
 </html>
