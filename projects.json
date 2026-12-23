@@ -1,5 +1,12 @@
 [
   {
+    "name": "Brol",
+    "url": "https://w0ts.github.io/brol/",
+    "tagline": "Small Mac tools behind one menu bar icon",
+    "accent": "#e8467c",
+    "repo": "https://github.com/w0ts/brol"
+  },
+  {
     "name": "Caps Canaveral",
     "url": "https://w0ts.github.io/caps-canaveral/",
     "tagline": "Press Caps Lock, type, launch",
