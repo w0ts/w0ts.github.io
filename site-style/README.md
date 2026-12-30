@@ -21,6 +21,7 @@ without the switcher is not counted.
 
 To keep your own visits out of both counts, open https://w0ts.github.io/?nostats once in each browser (`?nostats=0`
 undoes it). It covers every w0ts site, until that browser's site data is cleared.
+A small icon at the bottom right of every page (crossed-out bars) shows that this browser is not counted.
 
 Umami also gets two click events, each with the link's address: `download` (a link to a file) and `releases page` (a
 link to a GitHub releases page). Files a page makes itself (a built kit or patch) are never reported.

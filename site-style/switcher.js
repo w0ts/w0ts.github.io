@@ -55,6 +55,16 @@
     setTimeout(function () { n.remove(); }, 6000);
   }
 
+  /* the sign, bottom right on every page, that this browser is not counted: crossed-out bars. Clicks go through it. */
+  function showOptedOutIcon() {
+    var i = document.createElement("div");
+    i.setAttribute("role", "img");
+    i.setAttribute("aria-label", "Not counted in the visit stats");
+    i.style.cssText = "position:fixed;right:10px;bottom:10px;z-index:9998;width:24px;height:24px;box-sizing:border-box;padding:4px;border-radius:6px;background:#222;color:#fff;opacity:.6;pointer-events:none";
+    i.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" style="display:block" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3.5 13V9.5M8 13V3.5M12.5 13V6.5M1.5 1.5l13 13"/></svg>';
+    document.body.appendChild(i);
+  }
+
   function isOptedOut() {
     var asked = new URLSearchParams(location.search).get("nostats");
     try {
@@ -72,7 +82,11 @@
     }
   }
 
-  if (location.hostname === "w0ts.github.io" && !isOptedOut() && !/\/privacy\.html$/.test(location.pathname)) {
+  var isLive = location.hostname === "w0ts.github.io";
+  var optedOut = isLive && isOptedOut();
+  if (optedOut) { showOptedOutIcon(); }
+
+  if (isLive && !optedOut && !/\/privacy\.html$/.test(location.pathname)) {
     if (!document.querySelector("script[data-cf-beacon]")) {
       addScript("https://static.cloudflareinsights.com/beacon.min.js", { "data-cf-beacon": JSON.stringify({ token: CF_TOKEN }) });
     }
