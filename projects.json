@@ -65,7 +65,7 @@
   {
     "name": "Murmuration",
     "url": "https://w0ts.github.io/murmuration/",
-    "tagline": "A new OS for the DJI Goggles 3, based on tinkerglass",
+    "tagline": "A home screen for tinkerglass on the DJI Goggles 3",
     "accent": "#8f9cf0",
     "repo": "https://github.com/w0ts/murmuration"
   },
