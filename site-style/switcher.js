@@ -42,7 +42,37 @@
     if (name) { window.umami.track(name, { link: a.hostname + a.pathname }); }
   }
 
-  if (location.hostname === "w0ts.github.io" && !/\/privacy\.html$/.test(location.pathname)) {
+  /* Our own visits stay out of the counts: open https://w0ts.github.io/?nostats once in each browser (?nostats=0 counts it
+     again). Kept under Umami's own opt-out key, and every w0ts site shares the host, so once covers them all. */
+  var OPT_OUT = "umami.disabled";
+
+  function showNote(text) {
+    var n = document.createElement("div");
+    n.setAttribute("role", "status");
+    n.textContent = text;
+    n.style.cssText = "position:fixed;left:16px;bottom:16px;z-index:9999;padding:10px 14px;border-radius:8px;background:#222;color:#fff;font:14px sans-serif";
+    document.body.appendChild(n);
+    setTimeout(function () { n.remove(); }, 6000);
+  }
+
+  function isOptedOut() {
+    var asked = new URLSearchParams(location.search).get("nostats");
+    try {
+      if (asked === "0") {
+        localStorage.removeItem(OPT_OUT);
+        showNote("This browser is counted in the visit stats again.");
+      } else if (asked !== null) {
+        localStorage.setItem(OPT_OUT, "1");
+        showNote("This browser is no longer counted in the visit stats.");
+      }
+      return !!localStorage.getItem(OPT_OUT);
+    } catch (err) {    /* storage is blocked: this page view can still be left out, the next ones cannot */
+      if (asked !== null) { showNote("This browser blocks site storage, so the stats choice cannot be saved."); }
+      return asked !== null && asked !== "0";
+    }
+  }
+
+  if (location.hostname === "w0ts.github.io" && !isOptedOut() && !/\/privacy\.html$/.test(location.pathname)) {
     if (!document.querySelector("script[data-cf-beacon]")) {
       addScript("https://static.cloudflareinsights.com/beacon.min.js", { "data-cf-beacon": JSON.stringify({ token: CF_TOKEN }) });
     }

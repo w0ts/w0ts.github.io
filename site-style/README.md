@@ -19,5 +19,8 @@ It also counts visits, without cookies: on the live host w0ts.github.io (never a
 while the two are compared, Cloudflare Web Analytics (dash.cloudflare.com → Analytics & Logs → Web Analytics). A page
 without the switcher is not counted.
 
+To keep your own visits out of both counts, open https://w0ts.github.io/?nostats once in each browser (`?nostats=0`
+undoes it). It covers every w0ts site, until that browser's site data is cleared.
+
 Umami also gets two click events, each with the link's address: `download` (a link to a file) and `releases page` (a
 link to a GitHub releases page). Files a page makes itself (a built kit or patch) are never reported.
