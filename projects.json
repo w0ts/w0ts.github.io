@@ -77,6 +77,13 @@
     "repo": "https://github.com/w0ts/optimist"
   },
   {
+    "name": "RC2 AirPlay",
+    "url": "https://w0ts.github.io/rc2-airplay/",
+    "tagline": "The DJI RC 2's screen on a TV, Mac or iPad",
+    "accent": "#4cc9f0",
+    "repo": "https://github.com/w0ts/rc2-airplay"
+  },
+  {
     "name": "VCVRack Holon.ist",
     "url": "https://w0ts.github.io/VCVRack-Holon.ist/",
     "tagline": "Modules for VCV Rack",
